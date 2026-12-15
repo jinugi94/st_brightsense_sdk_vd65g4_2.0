@@ -13,18 +13,19 @@ green_gain = 4
 red_gain = 4
 blue_gain = 4
 
-analog_gain = 4
+analog_gain = 0
 line_time_us = 8.96 #8.9usec
 pixel_clock = 150 # 150Mhz -> pixel_time = 6.67nsec
 
-exposure_lines_a = 0 # 1000*8.9usec 8.9msec
+exposure_lines_a = 1000 # 1000*8.9usec 8.9msec
 #exposure_lines_a = 500 # 500*8.9usec 4.45msec
 temperature = 0
 mipi_data_rate = 0
 ext_clock = 0
 
-fps = 1
+fps = 30
 EXPOSURE_MODE = VD65G4_REG_LUT_MANUAL_MODE
+EXPOSURE_FINE = 0
 #EXPOSURE_MODE = VD65G4_REG_LUT_AUTOMATIC_MODE
 max_exposure_time = 0
 orientation = VD65G4_REG_LUT_Y_FLIP
@@ -98,20 +99,10 @@ sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_START, 2)
 sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_START, 2)
 sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_WIDTH, 800)
 sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_HEIGHT, 700)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_WIDTH, 768)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_HEIGHT, 664)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_START, 200)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_START, 175)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_WIDTH, 400)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_HEIGHT, 350)
-
-
-
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_WIDTH, 32)
-#sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_HEIGHT, 32)
 
 sensor_dll.Write16(VD65G4_REG_STATICS_FORMAT_CTRL, bits_per_pixel)
-#sensor_dll.Write16(VD65G4_REG_STATICS_ORIENTATION, orientation)
+sensor_dll.Write16(VD65G4_REG_STATICS_ORIENTATION, orientation)
+
 # Paterrn generator by JUSHIN
 #sensor_dll.Write16(VD65G4_REG_STATICS_PATGEN_CTRL, ((0x22)<<4|0x01)) # digonal greyscale
 #sensor_dll.Write16(VD65G4_REG_STATICS_PATGEN_CTRL, ((0x28)<<4|0x01)) # Pseudo random
@@ -123,14 +114,18 @@ print("max exposure:",max_exposure_time)
 print("exposure:",exposure_lines_a)
 
 sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_COARSE_EXPOSURE_LINES_A, exposure_lines_a)
-sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_FINE_EXPOSURE_PIXELS, 10000) #1x6.7nsec = 6.7nsec, 1000x6.7nsec = 6.7usec 1000000 = 6.7msec
-sensor_dll.Write32(VD65G4_REG_EXPOSURE_MINIMUM_COARSE_LINES, 0x00000000)
+if(EXPOSURE_FINE == 1):
+    sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_FINE_EXPOSURE_PIXELS, 10000) #1x6.7nsec = 6.7nsec, 1000x6.7nsec = 6.7usec 1000000 = 6.7msec
+    sensor_dll.Write32(VD65G4_REG_EXPOSURE_MINIMUM_COARSE_LINES, 0)
 
-sensor_dll.Write32(VD65G4_REG_CONTEXTS_STROBE_START_DELAY_P, 0)
-sensor_dll.Write32(VD65G4_REG_CONTEXTS_STROBE_END_DELAY_P,  0)
+#sensor_dll.Write32(VD65G4_REG_CONTEXTS_STROBE_START_DELAY_P, 0x00000001)
+#sensor_dll.Write32(VD65G4_REG_CONTEXTS_STROBE_END_DELAY_P,  0x00000001)
+if(analog_gain == 0):
+    manual_analog_gain = 0 # 1x gain 
+else:   
+    manual_analog_gain = int(32 * (1 - 1 / analog_gain))
 
-manual_analog_gain = int(32 * (1 - 1 / analog_gain))
-sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_ANALOG_GAIN, manual_analog_gain)
+#sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_ANALOG_GAIN, manual_analog_gain)
 #sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_DIGITAL_GAIN_CH0, int(1 * 256))
 #sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_DIGITAL_GAIN_CH0 + 2, int(1 * 256))
 #sensor_dll.Write16(VD65G4_REG_CONTEXTS_EXPOSURE_MANUAL_DIGITAL_GAIN_CH0 + 4, int(1 * 256))
@@ -207,9 +202,6 @@ while 1:
                 red_gain /= min_gain
                 green_gain /= min_gain
         #apply_gains(blue_gain, red_gain, green_gain)
-        print("blue_statistics:", sensor_stats_blue)
-        print("red__statistics:", sensor_stats_red)
-        print("green__statistics:", sensor_stats_green)
 
 
     metadata, image_bayer = sensor_dll.get_image()
