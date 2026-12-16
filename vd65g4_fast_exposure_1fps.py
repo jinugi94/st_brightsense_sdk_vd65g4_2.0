@@ -21,19 +21,19 @@ assert is_cut_3 == True, "This script only works with cut 3 sensors"
 
 # Configure the sensor
 
-x_start = 82
-y_start = 30
-x_width = 640
-y_height = 640
+x_start = 2
+y_start = 2
+x_width = 800
+y_height = 700
 orientation = VD65G4_REG_LUT_Y_FLIP
 
 green_gain = 1
 red_gain = 1
 blue_gain = 1
-
+count = 0
 # Calculate Invert Gamma Table
-inv_gamma_table = np.array([(i / 255.0) ** (1 / 2.2) * 255 for i in range(256)]).astype("uint8")
-
+#inv_gamma_table = np.array([(i / 255.0) ** (1 / 2.2) * 255 for i in range(256)]).astype("uint8")
+inv_gamma_table = np.array([(i / 255.0) ** (1 / 1.2) * 255 for i in range(256)]).astype("uint8")
 # Statics
 sensor_dll.Write16(VD65G4_REG_STATICS_LINE_LENGTH, 1344)  # Extend line length for the subtraction (8.96 us/line)
 sensor_dll.Write16(VD65G4_REG_STATICS_FORMAT_CTRL, bits_per_pixel)
@@ -50,10 +50,23 @@ sensor_dll.Write16(VD65G4_REG_CONTEXTS_X_WIDTH, x_width)
 sensor_dll.Write16(VD65G4_REG_CONTEXTS_Y_HEIGHT, y_height)
 sensor_dll.Write8(VD65G4_REG_CONTEXTS_READOUT_CTRL, VD65G4_REG_LUT_NORMAL_STREAMING)
 
+sensor_dll.Write8(VD65G4_REG_CONTEXTS_GPIO_1_CTRL, VD65G4_REG_LUT_FSYNC_OUT)  # FSYNC
+
+# power consumption
+sensor_dll._sensor_dll.get_total_power_consumption_mw.restype = ctypes.c_float
+
+# low power mode ??
+sensor_dll.Write8(VD65G4_REG_STATICS_OIF_ULPM, 0x01)
+sensor_dll.Write8(VD65G4_REG_ENABLE_LOW_POWER_MODE, 0x01)
+
 # Capture thread in parallel with I2C command
 def capture_thread_function(p_image):
     _metadata, _image = sensor_dll.get_image()
     p_image[0] = _image
+    for i, (key, value) in enumerate(_metadata.items()):
+        if (key == 'frame_counter'):
+            print("frame count = ",{value})
+
 # Get the stats from the sensor
 def get_stats():
 
@@ -95,7 +108,13 @@ if recording_enabled:
 
 # Loop on frames
 while 1:
-    # Configure sensor in triple exposure mode for stats
+    #Configure sensor in triple exposure mode for stats
+    if (count > 255):
+       count = 0
+
+    #if (count > 3):
+    #    break
+
     max_exposure = 1000
     exposure_ratio = 10
     exposure_A = max_exposure//exposure_ratio//exposure_ratio
@@ -252,10 +271,15 @@ while 1:
             recorded_frame_count = frame_number
 
     # Show captured frames
-    cv2.putText(image_to_show, f"Stats: A={sensor_stats_A:.2f} B={sensor_stats_B:.2f} C={sensor_stats_C:.2f}",(20, 450), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    cv2.putText(image_to_show, f"AE Stats: A={sensor_stats_A:.2f} B={sensor_stats_B:.2f} C={sensor_stats_C:.2f}",(20, 450), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
     cv2.putText(image_to_show, f"Exposure: {required_exposure*8.96e-3:.2f} ms",(20, 500), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-    cv2.putText(image_to_show, f"Stats: B={sensor_stats_blue:.2f} R={sensor_stats_red:.2f} G={sensor_stats_green:.2f}", (20, 550), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    #cv2.putText(image_to_show, f"Exposure: {required_exposure:.2f} ms",(20, 500), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    #cv2.putText(image_to_show, f"Exposure: {exp_ms:.2f} ms",(20, 500), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    cv2.putText(image_to_show, f"WB Stats: B={sensor_stats_blue:.2f} R={sensor_stats_red:.2f} G={sensor_stats_green:.2f}", (20, 550), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
     cv2.putText(image_to_show, f"Gain: B={blue_gain:.2f} R={red_gain:.2f} G={green_gain:.2f}", (20, 600), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    cv2.putText(image_to_show, f"Power consumption : {data:.2f} mW", (20, 660), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+
+
     smart_imshow.set_image(image_to_show, bits_per_pixel)
 
     if recording_enabled:
